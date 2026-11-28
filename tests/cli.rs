@@ -508,6 +508,13 @@ fn validates_cli_and_refuses_synthetic_or_incompatible_inputs() {
     let mut cfg = original.clone();
     cfg["endpoints"][0]["base_url"] = "file:///tmp".into();
     run(&cfg, "HTTP(S) URL");
+    for url in [
+        "http://127.0.0.1:1/v1?route=test",
+        "http://127.0.0.1:1/v1#fragment",
+    ] {
+        cfg["endpoints"][0]["base_url"] = url.into();
+        run(&cfg, "endpoint base URL must omit query and fragment");
+    }
     cfg = original.clone();
     cfg["endpoints"][0]["api_key_env"] = "BENCHMARK_TEST_MISSING_KEY".into();
     run(&cfg, "Missing API key");
