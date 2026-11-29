@@ -441,6 +441,33 @@ fn counts_conflicting_stream_usage_as_a_failed_sample() {
 }
 
 #[test]
+fn records_unexpected_stream_choices_as_failed_samples() {
+    let (url, worker) = mock(3, |prompt, mut stream| {
+        let text = match prompt.as_str() {
+            "case-0" => "data: {\"choices\":[{\"index\":1,\"delta\":{\"content\":\"wrong choice\"}}]}\n\n",
+            "case-1" => "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"one\"}},{\"index\":1,\"delta\":{\"content\":\"two\"}}]}\n\n",
+            "case-2" => "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\n",
+            _ => panic!("unexpected {prompt}"),
+        };
+        respond(&mut stream, "200 OK", &format!("{text}{USAGE}{DONE}"), "");
+    });
+    let dir = Temp::new();
+    save(&dir.path("input.json"), &config(&url, 3));
+    assert_ok(cli(&dir, &["run", "input.json", "choices"]));
+    worker.join().unwrap();
+
+    let summary = load(dir.path("choices/summary.json"));
+    assert_eq!(summary[0]["failures"], 2);
+    assert_eq!(summary[0]["successes"], 1);
+    let mut reader = csv::Reader::from_path(dir.path("choices/samples.csv")).unwrap();
+    let error_column = reader.headers().unwrap().iter().position(|name| name == "error").unwrap();
+    let samples: Vec<_> = reader.records().map(Result::unwrap).collect();
+    assert_eq!(&samples[0][error_column], "Expected only stream choice index zero");
+    assert_eq!(&samples[1][error_column], "Expected only stream choice index zero");
+    assert_eq!(&samples[2][error_column], "");
+}
+
+#[test]
 fn validates_cli_and_refuses_synthetic_or_incompatible_inputs() {
     let dir = Temp::new();
     assert_error(cli(&dir, &[]), "usage");
