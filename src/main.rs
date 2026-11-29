@@ -185,7 +185,8 @@ fn stream_chat(client: &Client, target: &Target<'_>, prompt: &str, max_tokens: u
             last_text_ms = Some(now_ms);
             text_frames += 1;
         }
-        if let Some(tokens) = event["usage"]["completion_tokens"].as_u64() {
+        if let Some(tokens) = event["usage"].get("completion_tokens") {
+            let tokens = tokens.as_u64().ok_or("Invalid usage.completion_tokens")?;
             if completion_tokens.is_some_and(|reported| reported != tokens) {
                 return Err("Conflicting usage.completion_tokens".into());
             }
