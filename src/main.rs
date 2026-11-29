@@ -97,10 +97,15 @@ struct Target<'a> {
 
 impl<'a> Target<'a> {
     fn new(endpoint: &'a Endpoint) -> Result<Self, AnyError> {
-        let url = reqwest::Url::parse(&format!("{}/chat/completions", endpoint.base_url.trim_end_matches('/')))?;
+        let mut url = reqwest::Url::parse(&endpoint.base_url)?;
         if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
             return Err("Endpoint needs an HTTP(S) URL".into());
         }
+        if url.query().is_some() || url.fragment().is_some() {
+            return Err("HTTP(S) endpoint base URL must omit query and fragment".into());
+        }
+        let path = format!("{}/chat/completions", url.path().trim_end_matches('/'));
+        url.set_path(&path);
         let key = endpoint.api_key_env.as_deref().map(env::var).transpose()
             .map_err(|_| format!("Missing API key environment variable for {}", endpoint.engine))?;
         Ok(Self { endpoint, url, key })
