@@ -165,7 +165,14 @@ fn stream_chat(client: &Client, target: &Target<'_>, prompt: &str, max_tokens: u
         if event.get("error").is_some_and(|v| !v.is_null()) {
             return Err("Upstream returned an error frame".into());
         }
-        let delta = &event["choices"][0]["delta"];
+        let choices = &event["choices"];
+        let choice = &choices[0];
+        if choices.as_array().is_some_and(|choices| choices.len() > 1)
+            || choice.get("index").is_some_and(|index| index.as_u64() != Some(0))
+        {
+            return Err("Expected only stream choice index zero".into());
+        }
+        let delta = &choice["delta"];
         if ["content", "reasoning_content", "reasoning"].iter().any(|key| {
             delta[*key].as_str().is_some_and(|text| !text.is_empty())
         }) {
