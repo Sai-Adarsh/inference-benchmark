@@ -2,7 +2,7 @@
 
 Run commands from the repository root.
 
-This Rust client compares vLLM, SGLang, and TensorRT-LLM through streaming chat completions. Each engine receives the same prompts, token budget, warmup, and concurrency sweep. The client writes per-request CSV, summary CSV and JSON, a Markdown table, and a two-panel SVG.
+The Rust client sends the same prompts, token budget, warmups, and concurrency settings to vLLM, SGLang, and TensorRT-LLM streaming chat endpoints. It writes per-request CSV, summary CSV and JSON, a Markdown table, and a two-panel SVG.
 
 ## Preview the report
 
@@ -24,13 +24,17 @@ cargo run --release -- compare ./results/combined \
   ./results/vllm/summary.json ./results/sglang/summary.json ./results/trtllm/summary.json
 ```
 
-Use a new output path for each command. The benchmark creates that directory and refuses to write into an existing one. A completed live run writes `run.json` next to `summary.json` and `samples.csv`. The manifest records the workload, engine versions, hardware, hourly price, and SHA-256 digests of the ordered prompts, summary, and samples. It omits prompt text, endpoint URLs, and API keys.
+Choose a new output directory for each command. The benchmark creates it and rejects existing directories. A completed live run writes `run.json` next to `summary.json` and `samples.csv`. The manifest records the workload, engine versions, hardware, hourly price, and SHA-256 digests of the ordered prompts, summary, and samples. It omits prompt text, endpoint URLs, and API keys.
 
-Keep each live summary next to its manifest and samples. `compare` requires matching prompt order, concurrency sweep, request and warmup counts, token budget, timeout, and model settings. Set `model_revision` and `precision` to compare runs or benchmark multiple endpoints at once. `compare` rejects duplicate runs and checks the original summary and samples bytes against their manifest. Version 2 manifests remain comparable using their summary checksum alone.
+Keep each live summary next to its manifest and samples. `compare` requires matching prompt order, concurrency sweep, request and warmup counts, token budget, timeout, and model settings. Set `model_revision` and `precision` to compare runs or benchmark multiple endpoints at once. `compare` rejects duplicate runs and verifies the summary and sample files against their manifest checksums. Version 2 manifests remain comparable using their summary checksum alone.
 
 ## Metrics
 
-- **TTFT** is the time from sending the request to the first complete event with generated or reasoning text. The client supports SSE comments, CRLF, and multiline data. A successful response reports a consistent `usage.completion_tokens` count and ends with a complete `[DONE]` event. Lines and event data are capped at 1 MiB.
+The client counts a stream as successful when it receives generated or reasoning text, a valid `usage.completion_tokens` count, and a complete `[DONE]` event. The count must be a positive integer within the request budget, and repeated counts must agree. Each frame can contain at most one choice. A supplied choice index must be zero.
+
+The SSE parser handles comments, CRLF, and multiline data. It caps lines and event data at 1 MiB.
+
+- **Time to first token (TTFT)** measures the interval from the start of the request to the first complete event with generated or reasoning text.
 - **Estimated TPOT** divides the time between the first and last text events by completion tokens minus one. It requires at least two text events and two completion tokens. Frames may contain several tokens, so this is a client estimate of time per output token.
 - **Max frame gap** is the longest interval between adjacent events with text in one request. The summary reports the p95 of that per-request value. It measures delivery stalls, including buffering outside the model process.
 - **Throughput** is successful output tokens divided by the batch's wall time, recorded as `elapsed_seconds` in each live summary row. In `samples.csv`, `point_index` is the zero-based index into that run's `summary.json` array. Use it to join request rows to a hardware and concurrency configuration, even when multiple endpoints share the same engine label.
@@ -39,7 +43,7 @@ Keep each live summary next to its manifest and samples. `compare` requires matc
 
 The load generator uses fixed concurrency with no imposed arrival rate. Report failed requests and repeat the sweep at least three times for a public comparison.
 
-Engine references: [vLLM serving](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/), [SGLang OpenAI APIs](https://docs.sglang.io/docs/basic_usage/openai_api_completions), and [TensorRT-LLM serving](https://nvidia.github.io/TensorRT-LLM/commands/trtllm-serve/trtllm-serve.html).
+See the serving documentation for [vLLM](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/), [SGLang OpenAI APIs](https://docs.sglang.io/docs/basic_usage/openai_api_completions), and [TensorRT-LLM serving](https://nvidia.github.io/TensorRT-LLM/commands/trtllm-serve/trtllm-serve.html).
 
 ## Measure SLO goodput
 
@@ -67,9 +71,9 @@ some requests failed. `compare` requires identical SLO budgets across inputs.
 ## Tests
 
 `cargo test --locked` uses loopback HTTP servers and temporary output directories.
-The suite checks request framing and concurrency, SSE text and usage, failed
-warmups, incomplete responses, and rejection of altered or incompatible
-comparison inputs. It needs no model server or API key.
+The suite checks request framing and concurrency, stream parsing and token
+usage, failed warmups, incomplete responses, and altered or incompatible
+comparison inputs. It runs without a model server or API key.
 
 To rebuild and measure production coverage, install the Rust `llvm-tools-preview`
 component and make `jq` available on your PATH. Set `llvm` to the directory with its `llvm-profdata` and `llvm-cov`
