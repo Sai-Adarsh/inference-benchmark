@@ -2,7 +2,7 @@
 
 Run commands from the repository root.
 
-The Rust client sends the same prompts, token budget, warmups, and concurrency settings to vLLM, SGLang, and TensorRT-LLM streaming chat endpoints. It writes per-request CSV, summary CSV and JSON, a Markdown table, and a two-panel SVG.
+The Rust client sends the same prompts, token budget, warmups, and concurrency settings to vLLM, SGLang, and TensorRT-LLM streaming chat endpoints. It writes a CSV of individual requests, CSV and JSON summaries, a Markdown table, and an SVG with two panels.
 
 ## Preview the report
 
@@ -36,8 +36,8 @@ The SSE parser handles comments, CRLF, and multiline data. It caps lines and eve
 
 - **Time to first token (TTFT)** measures the interval from the start of the request to the first complete event with generated or reasoning text.
 - **Estimated TPOT** divides the time between the first and last text events by completion tokens minus one. It requires at least two text events and two completion tokens. Frames may contain several tokens, so this is a client estimate of time per output token.
-- **Max frame gap** is the longest interval between adjacent events with text in one request. The summary reports the p95 of that per-request value. It measures delivery stalls, including buffering outside the model process.
-- **Throughput** is successful output tokens divided by the batch's wall time, recorded as `elapsed_seconds` in each live summary row. In `samples.csv`, `point_index` is the zero-based index into that run's `summary.json` array. Use it to join request rows to a hardware and concurrency configuration, even when multiple endpoints share the same engine label.
+- **Max frame gap** is the longest interval between adjacent events with text in one request. The summary reports the p95 across requests. It measures delivery stalls, including buffering outside the model process.
+- **Throughput** is successful output tokens divided by the batch's wall time, recorded as `elapsed_seconds` in each live summary row. In `samples.csv`, `point_index` is the index into that run's `summary.json` array, starting at zero. Use it to join request rows to a hardware and concurrency configuration, even when multiple endpoints share the same engine label.
 - **Cost per million output tokens** is total hourly deployment cost divided by millions of output tokens per hour.
 - **Pareto frontier** includes fully successful points for which no other fully successful point is at least as good on all three objectives and better on at least one. The objectives are lower p95 TTFT, higher throughput, and lower cost.
 
@@ -54,9 +54,9 @@ request.
 "slo": {"ttft_ms": 250, "total_ms": 3000, "estimated_tpot_ms": 40}
 ```
 
-TTFT and total latency are required. With an estimated TPOT limit, a
-multi-token response needs enough text events to estimate TPOT. Single-token
-responses only need to meet the TTFT and total latency limits.
+TTFT and total latency limits are required. With an estimated TPOT limit,
+responses with more than one token need enough text events to calculate it.
+For responses with one token, the client applies the TTFT and total latency limits.
 
 The sample log records the decision for each request. The summary divides
 qualified output tokens by the entire batch duration, including time spent on
